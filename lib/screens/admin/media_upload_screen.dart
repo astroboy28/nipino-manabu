@@ -1,14 +1,12 @@
 // lib/screens/admin/media_upload_screen.dart
 // ─── Admin tool: upload images and audio, attach to quiz questions ────────────
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../../theme/app_theme.dart';
-import '../../services/api_service.dart';
+import '../../services/media_api_service.dart';
 
 class MediaUploadScreen extends StatefulWidget {
   const MediaUploadScreen({super.key});
@@ -102,28 +100,19 @@ class _ImageUploadTabState extends State<_ImageUploadTab> {
     }
     setState(() { _uploading = true; _error = null; _success = null; });
     try {
-      final token = await ApiService.getToken();
-      final req   = http.MultipartRequest(
-          'POST',
-          Uri.parse('https://api.nipino-manabu.com/v1/media/upload'));
-      req.headers['Authorization'] = 'Bearer $token';
-      req.files.add(await http.MultipartFile.fromPath(
-          'file', _file!.path,
-          contentType: MediaType('image', _mimeExt(_file!.path))));
-
-      final streamed = await req.send();
-      final res      = await http.Response.fromStream(streamed);
-      final body     = jsonDecode(res.body);
-
-      if (res.statusCode == 201) {
+      final res = await MediaApiService.upload(
+          filePath: _file!.path,
+          contentType: MediaType('image', _mimeExt(_file!.path)));
+      if (!mounted) return;
+      if (res.success) {
         setState(() {
           _uploading   = false;
-          _uploadedUrl = body['public_url'];
-          _uploadId    = body['upload_id'];
+          _uploadedUrl = res.data!['public_url'];
+          _uploadId    = res.data!['upload_id'];
           _success     = 'Uploaded! Enter a Question ID below to attach it.';
         });
       } else {
-        setState(() { _uploading = false; _error = body['message']; });
+        setState(() { _uploading = false; _error = res.error; });
       }
     } catch (e) {
       setState(() { _uploading = false; _error = 'Network error: $e'; });
@@ -135,24 +124,14 @@ class _ImageUploadTabState extends State<_ImageUploadTab> {
     if (qId == null || _uploadId == null) return;
     setState(() { _error = null; _success = null; });
     try {
-      final token = await ApiService.getToken();
-      final res   = await http.post(
-          Uri.parse('https://api.nipino-manabu.com/v1/media/attach'),
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({
-            'question_id': qId,
-            'upload_id':   _uploadId,
-            'file_type':   'image',
-          }));
-      final body = jsonDecode(res.body);
+      final res = await MediaApiService.attach(
+          questionId: qId, uploadId: _uploadId!, fileType: 'image');
+      if (!mounted) return;
       setState(() {
-        if (res.statusCode == 200) {
+        if (res.success) {
           _success = 'Image attached to question $qId.';
         } else {
-          _error = body['message'];
+          _error = res.error;
         }
       });
     } catch (e) {
@@ -299,33 +278,23 @@ class _AudioUploadTabState extends State<_AudioUploadTab> {
     }
     setState(() { _uploading = true; _error = null; _success = null; });
     try {
-      final token = await ApiService.getToken();
       final mime  = {
         'mp3':'audio/mpeg','wav':'audio/wav','ogg':'audio/ogg',
         'aac':'audio/aac','m4a':'audio/mp4',
       }[ext] ?? 'audio/mpeg';
 
-      final req = http.MultipartRequest(
-          'POST',
-          Uri.parse('https://api.nipino-manabu.com/v1/media/upload'));
-      req.headers['Authorization'] = 'Bearer $token';
-      req.files.add(await http.MultipartFile.fromPath(
-          'file', _filePath!,
-          contentType: MediaType.parse(mime)));
-
-      final streamed = await req.send();
-      final res      = await http.Response.fromStream(streamed);
-      final body     = jsonDecode(res.body);
-
-      if (res.statusCode == 201) {
+      final res = await MediaApiService.upload(
+          filePath: _filePath!, contentType: MediaType.parse(mime));
+      if (!mounted) return;
+      if (res.success) {
         setState(() {
           _uploading   = false;
-          _uploadedUrl = body['public_url'];
-          _uploadId    = body['upload_id'];
+          _uploadedUrl = res.data!['public_url'];
+          _uploadId    = res.data!['upload_id'];
           _success     = 'Audio uploaded! Enter a Question ID to attach it.';
         });
       } else {
-        setState(() { _uploading = false; _error = body['message']; });
+        setState(() { _uploading = false; _error = res.error; });
       }
     } catch (e) {
       setState(() { _uploading = false; _error = 'Network error: $e'; });
@@ -337,25 +306,15 @@ class _AudioUploadTabState extends State<_AudioUploadTab> {
     if (qId == null || _uploadId == null) return;
     setState(() { _error = null; _success = null; });
     try {
-      final token = await ApiService.getToken();
-      final res   = await http.post(
-          Uri.parse('https://api.nipino-manabu.com/v1/media/attach'),
-          headers: {
-            'Authorization': 'Bearer $token',
-            'Content-Type': 'application/json',
-          },
-          body: jsonEncode({
-            'question_id': qId,
-            'upload_id':   _uploadId,
-            'file_type':   'audio',
-          }));
-      final body = jsonDecode(res.body);
+      final res = await MediaApiService.attach(
+          questionId: qId, uploadId: _uploadId!, fileType: 'audio');
+      if (!mounted) return;
       setState(() {
-        if (res.statusCode == 200) {
+        if (res.success) {
           _success = 'Audio attached to question $qId. '
               'Question type updated to "listening".';
         } else {
-          _error = body['message'];
+          _error = res.error;
         }
       });
     } catch (e) {

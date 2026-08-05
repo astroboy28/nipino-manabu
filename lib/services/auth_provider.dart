@@ -1,6 +1,7 @@
 // lib/services/auth_provider.dart
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
+import 'api_client.dart';
 import 'api_service.dart';
 import 'social_api_service.dart';
 
@@ -85,11 +86,11 @@ class AuthProvider extends ChangeNotifier {
   // server response so a network hiccup doesn't lose the code — it'll just
   // retry on the next login.
   Future<void> _tryClaimPendingReferral() async {
-    final code = await ApiService.getPendingReferralCode();
+    final code = await ApiClient.getPendingReferralCode();
     if (code == null) return;
     final res = await SocialApiService.claimReferral(code);
     if (res.statusCode != 0) {
-      await ApiService.clearPendingReferralCode();
+      await ApiClient.clearPendingReferralCode();
       if (res.success) await refreshUser(); // coins were just credited
     }
   }
@@ -111,7 +112,7 @@ class AuthProvider extends ChangeNotifier {
   // ── Check stored token on app start ───────────────────────────────────────
   Future<void> checkAuth() async {
     _setLoading(true);
-    final token = await ApiService.getToken();
+    final token = await ApiClient.getToken();
     if (token != null) {
       final res = await ApiService.getProfile();
       if (res.success) _user = res.data;

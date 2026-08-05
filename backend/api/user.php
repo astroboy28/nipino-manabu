@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 require_once dirname(__DIR__) . '/middleware/Monitor.php';
 require_once dirname(__DIR__) . '/redis/RateLimiter.php';
@@ -249,10 +250,3 @@ function handleUpdateProfile(PDO $db): void {
     respond(200, true, 'Profile updated.');
 }
 
-function respond(int $code, bool $success, string $message, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(
-        ['success' => $success, 'message' => $message],
-        $data
-    ), JSON_UNESCAPED_UNICODE);
-}

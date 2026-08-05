@@ -4,6 +4,8 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
+require_once dirname(__DIR__) . '/config/Quiz.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 require_once dirname(__DIR__) . '/redis/RateLimiter.php';
 require_once dirname(__DIR__) . '/middleware/Monitor.php';
@@ -48,12 +50,9 @@ function handleCreate(PDO $db): void {
     $secsPerQ    = (int) ($body['seconds_per_q'] ?? 15);
     $questionCnt = (int) ($body['question_count']?? 10);
 
-    $validLevels = ['N1','N2','N3','N4','N5'];
-    $validCats   = ['kanji','vocabulary','grammar','listening'];
-
-    if (!in_array($level, $validLevels, true))
+    if (!Quiz::isLevel($level))
         { respond(422, false, 'Invalid level.'); return; }
-    if (!in_array($category, $validCats, true))
+    if (!Quiz::isCategory($category))
         { respond(422, false, 'Invalid category.'); return; }
     if ($coinBet < 10 || $coinBet > 1000)
         { respond(422, false, 'Coin bet must be between 10 and 1,000.'); return; }
@@ -774,8 +773,3 @@ function handleRespondInvite(PDO $db): void {
     ]);
 }
 
-function respond(int $code, bool $ok, string $msg, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(['success'=>$ok,'message'=>$msg],$data),
-        JSON_UNESCAPED_UNICODE);
-}

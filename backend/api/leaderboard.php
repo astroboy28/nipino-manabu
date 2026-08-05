@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
+require_once dirname(__DIR__) . '/config/Quiz.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 
 Auth::securityHeaders();
@@ -20,8 +22,7 @@ function handleList(PDO $db): void {
     $userId  = (int)$claims['sub'];
     $period  = in_array($_GET['period'] ?? '', ['weekly','alltime'], true)
                ? $_GET['period'] : 'weekly';
-    $level   = isset($_GET['level']) && in_array($_GET['level'],
-               ['N1','N2','N3','N4','N5'], true)
+    $level   = isset($_GET['level']) && Quiz::isLevel($_GET['level'])
                ? $_GET['level'] : null;
     $limit   = min((int)($_GET['limit'] ?? 50), 100);
 
@@ -101,8 +102,3 @@ function handleList(PDO $db): void {
     respond(200, true, 'Leaderboard fetched.', ['entries' => $entries]);
 }
 
-function respond(int $code, bool $success, string $message, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(['success' => $success, 'message' => $message], $data),
-        JSON_UNESCAPED_UNICODE);
-}

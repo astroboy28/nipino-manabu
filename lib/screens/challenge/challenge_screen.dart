@@ -10,6 +10,7 @@ import '../../services/social_api_service.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_provider.dart';
 import '../../widgets/quiz_media_widget.dart';
+import '../../widgets/app_snackbar.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Challenge list hub
@@ -599,11 +600,7 @@ class _ChallengeQuizScreenState extends State<ChallengeQuizScreen> {
     // the client-computed score as if it had been recorded server-side.
     if (!res.success) {
       setState(() => _submitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(res.error ?? 'Failed to submit your result.'),
-        backgroundColor: AppColors.red,
-        behavior: SnackBarBehavior.floating,
-      ));
+      context.showErrorSnack(res.error ?? 'Failed to submit your result.');
       Navigator.pop(context);
       return;
     }

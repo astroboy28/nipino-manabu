@@ -8,7 +8,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:app_links/app_links.dart';
 
 import 'theme/app_theme.dart';
-import 'services/api_service.dart';
+import 'services/api_client.dart';
 import 'services/iap_listener_service.dart';
 import 'services/auth_provider.dart';
 import 'services/notification_service.dart';
@@ -74,7 +74,7 @@ class _NipinoManabuAppState extends State<NipinoManabuApp> {
   @override
   void initState() {
     super.initState();
-    ApiService.onSessionExpired = _handleSessionExpired;
+    ApiClient.onSessionExpired = _handleSessionExpired;
     _initDeepLinks();
     IapListenerService.instance.start(widget.navigatorKey);
   }
@@ -145,8 +145,8 @@ class _NipinoManabuAppState extends State<NipinoManabuApp> {
           // yet, so claiming immediately just 401s and silently drops the
           // code. Persist it either way and let AuthProvider retry the
           // claim right after register/login succeeds.
-          ApiService.savePendingReferralCode(code);
-          ApiService.getToken().then((token) {
+          ApiClient.savePendingReferralCode(code);
+          ApiClient.getToken().then((token) {
             if (token != null) SocialApiService.claimReferral(code);
           });
         }

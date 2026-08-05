@@ -4,6 +4,8 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
+require_once dirname(__DIR__) . '/config/Quiz.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 require_once dirname(__DIR__) . '/redis/RateLimiter.php';
 require_once dirname(__DIR__) . '/middleware/Monitor.php';
@@ -71,11 +73,9 @@ function handleCreate(PDO $db): void {
     $badgeName   = Auth::sanitizeString($body['prize_badge_name']  ?? '', 100);
     $badgeEmoji  = Auth::sanitizeString($body['prize_badge_emoji'] ?? '', 10);
 
-    $validLevels = ['N1','N2','N3','N4','N5'];
-    $validCats   = ['kanji','vocabulary','grammar','listening'];
-    if (!$title)                               { respond(422, false, 'Title required.'); return; }
-    if (!in_array($level, $validLevels, true)) { respond(422, false, 'Invalid level.'); return; }
-    if (!in_array($category, $validCats, true)){ respond(422, false, 'Invalid category.'); return; }
+    if (!$title)                    { respond(422, false, 'Title required.'); return; }
+    if (!Quiz::isLevel($level))     { respond(422, false, 'Invalid level.'); return; }
+    if (!Quiz::isCategory($category)){ respond(422, false, 'Invalid category.'); return; }
     if ($prizeCoins <= 0)                      { respond(422, false, 'Prize coins must be > 0.'); return; }
     if ($secsPerQ < 5 || $secsPerQ > 60)       { respond(422, false, 'Seconds per question: 5–60.'); return; }
     if (!$startsAt || !$endsAt)                { respond(422, false, 'starts_at and ends_at required.'); return; }
@@ -592,8 +592,3 @@ function handleUpdate(PDO $db): void {
     respond(200, true, 'Challenge updated.');
 }
 
-function respond(int $code, bool $ok, string $msg, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(['success'=>$ok,'message'=>$msg],$data),
-        JSON_UNESCAPED_UNICODE);
-}

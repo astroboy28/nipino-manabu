@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 require_once dirname(__DIR__) . '/redis/RateLimiter.php';
 require_once dirname(__DIR__) . '/email/Mailer.php';
@@ -17,11 +18,7 @@ $method = $_SERVER['REQUEST_METHOD'];
 $action = $_GET['action'] ?? '';
 $ip     = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
 
-if (RateLimiter::isBlacklisted($ip)) {
-    http_response_code(403);
-    echo json_encode(['success' => false, 'message' => 'Access denied.']);
-    exit;
-}
+if (RateLimiter::isBlacklisted($ip)) { respond(403, false, 'Access denied.'); exit; }
 
 match (true) {
     $method === 'POST'   && $action === 'request-deletion'  => handleRequestDeletion($db, $ip),
@@ -455,10 +452,3 @@ function handleExport(PDO $db): void {
     echo json_encode($export, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
 }
 
-function respond(int $code, bool $ok, string $msg, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(
-        array_merge(['success' => $ok, 'message' => $msg], $data),
-        JSON_UNESCAPED_UNICODE
-    );
-}

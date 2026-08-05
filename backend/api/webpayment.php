@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 require_once dirname(__DIR__) . '/redis/RateLimiter.php';
 require_once dirname(__DIR__) . '/middleware/Monitor.php';
@@ -596,8 +597,3 @@ function getPayPalAccessToken(): ?string {
     return $data['access_token'] ?? null;
 }
 
-function respond(int $code, bool $ok, string $msg, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(['success' => $ok, 'message' => $msg], $data),
-        JSON_UNESCAPED_UNICODE);
-}

@@ -8,16 +8,7 @@ import '../../services/auth_provider.dart';
 import '../../services/api_service.dart';
 import '../../services/url_opener.dart';
 import '../../widgets/app_bottom_nav.dart';
-
-Future<void> _openLegalUrl(BuildContext context, String url) async {
-  if (!await openExternalUrl(url)) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open $url')),
-      );
-    }
-  }
-}
+import '../../widgets/app_snackbar.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -173,11 +164,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showSnack(String msg) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(msg),
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 4)),
-    );
+    context.showSnack(msg);
   }
 
   Future<void> _signOut() async {
@@ -274,11 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 if (!context.mounted) return;
                 if (res.success) {
                   Navigator.pop(ctx);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Password changed successfully!'),
-                      backgroundColor: Color(0xFF27AE60),
-                      behavior: SnackBarBehavior.floating));
+                  context.showSuccessSnack('Password changed successfully!');
                 } else {
                   setS(() => error = res.error ?? 'Failed to change password');
                 }
@@ -414,12 +397,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   _SettingRow(
                     icon: Icons.privacy_tip_outlined,
                     label: 'Privacy Policy',
-                    onTap: () => _openLegalUrl(context, 'https://nipino-manabu.com/privacy'),
+                    onTap: () => openUrlOrWarn(context, 'https://nipino-manabu.com/privacy'),
                   ),
                   _SettingRow(
                     icon: Icons.description_outlined,
                     label: 'Terms of Service',
-                    onTap: () => _openLegalUrl(context, 'https://nipino-manabu.com/terms'),
+                    onTap: () => openUrlOrWarn(context, 'https://nipino-manabu.com/terms'),
                   ),
 
                   const SizedBox(height: 16),

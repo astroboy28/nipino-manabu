@@ -1,8 +1,6 @@
 // lib/screens/gdpr/data_export_screen.dart
 // ─── GDPR Article 20 — Right to data portability ─────────────────────────────
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import '../../theme/app_theme.dart';
 import '../../services/api_service.dart';
 
@@ -19,32 +17,17 @@ class _DataExportScreenState extends State<DataExportScreen> {
 
   Future<void> _requestExport() async {
     setState(() { _loading = true; _error = null; _done = false; });
-    try {
-      final token = await ApiService.getToken();
-      if (token == null) {
-        setState(() { _loading = false; _error = 'Please sign in again.'; });
-        return;
-      }
-      final res = await http.get(
-        Uri.parse('https://api.nipino-manabu.com/v1/account/export'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Accept': 'application/json',
-        },
-      );
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        setState(() { _loading = false; _done = true; _exportData = data; });
+    final res = await ApiService.exportData();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (res.success) {
+        _done       = true;
+        _exportData = res.data;
       } else {
-        final body = jsonDecode(res.body);
-        setState(() {
-          _loading = false;
-          _error   = body['message'] ?? 'Export failed. Try again later.';
-        });
+        _error = res.error ?? 'Export failed. Try again later.';
       }
-    } catch (e) {
-      setState(() { _loading = false; _error = 'Network error. Please try again.'; });
-    }
+    });
   }
 
   @override
