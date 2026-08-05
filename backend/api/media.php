@@ -2,6 +2,7 @@
 // backend/api/media.php  –  image + audio upload for quiz questions
 declare(strict_types=1);
 require_once dirname(__DIR__).'/config/Database.php';
+require_once dirname(__DIR__).'/config/Response.php';
 require_once dirname(__DIR__).'/middleware/Auth.php';
 require_once dirname(__DIR__).'/redis/RateLimiter.php';
 require_once dirname(__DIR__).'/middleware/Monitor.php';
@@ -75,4 +76,3 @@ function handleList(PDO $db):void{
     respond(200,true,'Media list fetched.',['uploads'=>$stmt->fetchAll()]);
 }
 function guard(PDO $db,int $uid):void{$s=$db->prepare('SELECT is_admin FROM users WHERE id=?');$s->execute([$uid]);$u=$s->fetch();if(!$u||!$u['is_admin']){respond(403,false,'Admin access required.');exit;}}
-function respond(int $code,bool $ok,string $msg,array $data=[]):void{http_response_code($code);echo json_encode(array_merge(['success'=>$ok,'message'=>$msg],$data),JSON_UNESCAPED_UNICODE);}

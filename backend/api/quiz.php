@@ -2,6 +2,8 @@
 // backend/api/quiz.php — FIXED: count>=1 enforced, Monitor + FCM badge push
 declare(strict_types=1);
 require_once dirname(__DIR__).'/config/Database.php';
+require_once dirname(__DIR__).'/config/Response.php';
+require_once dirname(__DIR__).'/config/Quiz.php';
 require_once dirname(__DIR__).'/middleware/Auth.php';
 require_once dirname(__DIR__).'/redis/RateLimiter.php';
 require_once dirname(__DIR__).'/middleware/Monitor.php';
@@ -18,9 +20,8 @@ function handleGetQuestions(PDO $db):void{
     $level=Auth::sanitizeString($_GET['level']??'N5',2);
     $category=Auth::sanitizeString($_GET['category']??'kanji',20);
     $count=max(1,min((int)($_GET['count']??10),20)); // FIX: min 1, max 20
-    $validL=['N1','N2','N3','N4','N5']; $validC=['kanji','vocabulary','grammar','listening'];
-    if(!in_array($level,$validL,true)){respond(422,false,'Invalid level.'); return;}
-    if(!in_array($category,$validC,true)){respond(422,false,'Invalid category.'); return;}
+    if(!Quiz::isLevel($level)){respond(422,false,'Invalid level.'); return;}
+    if(!Quiz::isCategory($category)){respond(422,false,'Invalid category.'); return;}
 
     // Wrong answers cost coins (see handleSubmit's quiz_wrong_penalty), but
     // handleSubmit floors the post-quiz balance at 20, so this gate only
@@ -63,14 +64,12 @@ function handleSubmit(PDO $db):void{
     $category=Auth::sanitizeString($body['category']??'',20);
     $timeTaken=(int)($body['time_taken_seconds']??0);
     $rawAnswers=is_array($body['answers']??null)?$body['answers']:[];
-    $validL=['N1','N2','N3','N4','N5'];
-    $validC=['kanji','vocabulary','grammar','listening'];
-    if(!in_array($level,$validL,true)){respond(422,false,'Invalid data.'); return;}
+    if(!Quiz::isLevel($level)){respond(422,false,'Invalid data.'); return;}
     // Unvalidated category used to flow straight into quiz_results, and the
     // level-exam unlock below counts DISTINCT category at >=80% — submitting
     // real questions tagged with made-up category strings could inflate that
     // count past 4 and unlock the level exam without passing all real categories.
-    if(!in_array($category,$validC,true)){respond(422,false,'Invalid data.'); return;}
+    if(!Quiz::isCategory($category)){respond(422,false,'Invalid data.'); return;}
 
     // Never trust a client-submitted score — re-derive correct_count/total_count
     // server-side from the real answer key. Dedupe by question_id so the same
@@ -270,8 +269,4 @@ function checkBadges(PDO $db,int $uid,string $level,int $correct,int $total,int 
         }
     }
     return $awarded;
-}
-function respond(int $code,bool $ok,string $msg,array $data=[]):void{
-    http_response_code($code);
-    echo json_encode(array_merge(['success'=>$ok,'message'=>$msg],$data),JSON_UNESCAPED_UNICODE);
 }

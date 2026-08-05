@@ -7,16 +7,7 @@ import '../../services/api_service.dart';
 import '../../services/url_opener.dart';
 import '../../models/models.dart';
 import '../../widgets/app_bottom_nav.dart';
-
-Future<void> _openLegalUrl(BuildContext context, String url) async {
-  if (!await openExternalUrl(url)) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open $url')),
-      );
-    }
-  }
-}
+import '../../widgets/app_snackbar.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -159,14 +150,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (res.success) {
       await context.read<AuthProvider>().logout();
       Navigator.pushReplacementNamed(context, '/login');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Account deletion scheduled. You have 30 days to cancel.'),
-          behavior: SnackBarBehavior.floating));
+      context.showSnack('Account deletion scheduled. You have 30 days to cancel.');
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res.error ?? 'Failed to delete account.'),
-          backgroundColor: const Color(0xFFC0392B),
-          behavior: SnackBarBehavior.floating));
+      context.showErrorSnack(res.error ?? 'Failed to delete account.');
     }
   }
 
@@ -286,9 +272,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   _LinkRow(icon: Icons.timer_outlined, label: 'Quiz Preferences',
                     onTap: () => Navigator.pushNamed(context, '/quiz-preferences')),
                   _LinkRow(icon: Icons.privacy_tip_outlined, label: 'Privacy Policy',
-                    onTap: () => _openLegalUrl(context, 'https://nipino-manabu.com/privacy')),
+                    onTap: () => openUrlOrWarn(context, 'https://nipino-manabu.com/privacy')),
                   _LinkRow(icon: Icons.description_outlined, label: 'Terms of Service',
-                    onTap: () => _openLegalUrl(context, 'https://nipino-manabu.com/terms')),
+                    onTap: () => openUrlOrWarn(context, 'https://nipino-manabu.com/terms')),
                   _LinkRow(icon: Icons.delete_outline, label: 'Delete my account',
                     onTap: () => _confirmDelete(context), color: AppColors.red),
                 ],

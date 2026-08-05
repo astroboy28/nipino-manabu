@@ -4,6 +4,7 @@
 declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/config/Database.php';
+require_once dirname(__DIR__) . '/config/Response.php';
 require_once dirname(__DIR__) . '/middleware/Auth.php';
 
 // Guarded so backend/cron/subscription_renewal_check.php can safely
@@ -516,8 +517,3 @@ function getGoogleAccessToken(string $serviceKeyJson): ?string {
     return $data['access_token'];
 }
 
-function respond(int $code, bool $success, string $message, array $data = []): void {
-    http_response_code($code);
-    echo json_encode(array_merge(['success' => $success, 'message' => $message], $data),
-        JSON_UNESCAPED_UNICODE);
-}

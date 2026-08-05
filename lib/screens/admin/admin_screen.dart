@@ -2,12 +2,10 @@
 // ─── Admin panel: create challenges, invite users, finalize winners ──────────
 
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import '../../services/api_service.dart';
 import '../../services/social_api_service.dart';
 import '../../models/social_models.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_snackbar.dart';
 
 class AdminScreen extends StatefulWidget {
   const AdminScreen({super.key});
@@ -144,39 +142,28 @@ class _CreateChallengeScreenState extends State<CreateChallengeScreen> {
     }
     setState(() { _loading = true; _error = null; });
 
-    // Call challenge create endpoint via direct HTTP
-    // (SocialApiService doesn't expose admin endpoints — add inline)
-    final token = await ApiService.getToken();
-    final res = await http.post(
-      Uri.parse('https://api.nipino-manabu.com/v1/challenge/create'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({
-        'title':           _titleCtrl.text.trim(),
-        'description':     _descCtrl.text.trim(),
-        'level':           _level,
-        'category':        _category,
-        'prize_coins':     _prizeCoins,
-        'seconds_per_q':   _secsPerQ,
-        'question_count':  _qCount,
-        'featured':        _featured,
-        'starts_at':       _startsAt.toIso8601String(),
-        'ends_at':         _endsAt.toIso8601String(),
-        'prize_badge_name':  _badgeNameCtrl.text.trim(),
-        'prize_badge_emoji': _badgeEmojiCtrl.text.trim(),
-      }),
-    );
+    final res = await SocialApiService.createChallenge({
+      'title':           _titleCtrl.text.trim(),
+      'description':     _descCtrl.text.trim(),
+      'level':           _level,
+      'category':        _category,
+      'prize_coins':     _prizeCoins,
+      'seconds_per_q':   _secsPerQ,
+      'question_count':  _qCount,
+      'featured':        _featured,
+      'starts_at':       _startsAt.toIso8601String(),
+      'ends_at':         _endsAt.toIso8601String(),
+      'prize_badge_name':  _badgeNameCtrl.text.trim(),
+      'prize_badge_emoji': _badgeEmojiCtrl.text.trim(),
+    });
 
     if (!mounted) return;
-    final b = jsonDecode(res.body);
     setState(() {
       _loading = false;
-      if (res.statusCode == 201) {
+      if (res.success) {
         _done = true;
       } else {
-        _error = b['message'] ?? 'Failed to create challenge';
+        _error = res.error ?? 'Failed to create challenge';
       }
     });
   }
@@ -354,18 +341,9 @@ class _FinalizeChallengeScreenState
         ));
     if (ok != true) return;
 
-    final token = await ApiService.getToken();
-    final res = await http.post(
-      Uri.parse('https://api.nipino-manabu.com/v1/challenge/finalize'),
-      headers: {'Content-Type': 'application/json',
-          if (token != null) 'Authorization': 'Bearer $token'},
-      body: jsonEncode({'event_id': eventId}),
-    );
+    final res = await SocialApiService.finalizeChallenge(eventId);
     if (!mounted) return;
-    final b = jsonDecode(res.body);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(b['message'] ?? 'Done'),
-          behavior: SnackBarBehavior.floating));
+    context.showSnack(res.error ?? 'Done');
     _load();
   }
 

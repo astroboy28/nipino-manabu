@@ -7,6 +7,7 @@ import '../../services/api_service.dart';
 import '../../models/models.dart';
 import '../../widgets/app_bottom_nav.dart';
 import '../../widgets/featured_challenge_banner.dart';
+import '../../widgets/app_snackbar.dart';
 
 
 
@@ -138,9 +139,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         onTap: _isLevelUnlocked(_progress, e.key) ? () => Navigator.pushNamed(
                                           context, '/lessons',
                                           arguments: e.value.level,
-                                        ) : () => ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('🔒 Complete the previous level first!'),
-                                          behavior: SnackBarBehavior.floating)),
+                                        ) : () => context.showSnack(
+                                            '🔒 Complete the previous level first!'),
                                       )
                                   ).toList(),
                                 ),

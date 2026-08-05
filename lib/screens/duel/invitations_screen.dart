@@ -7,6 +7,7 @@ import '../../models/social_models.dart';
 import '../../services/social_api_service.dart';
 import '../duel/duel_screen.dart';
 import '../challenge/challenge_screen.dart';
+import '../../widgets/app_snackbar.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Invitations inbox
@@ -54,9 +55,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
             Navigator.push(context, MaterialPageRoute(
                 builder: (_) => DuelLobbyScreen(roomUuid: roomUuid)));
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(joinRes.error ?? 'Could not join duel room.'),
-                behavior: SnackBarBehavior.floating));
+            context.showSnack(joinRes.error ?? 'Could not join duel room.');
           }
         } else if (type == 'challenge' && refId != null) {
           final evtRes = await SocialApiService.getChallenge(refId as int);
@@ -69,9 +68,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
       }
       _load();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(res.error ?? 'Action failed'),
-            behavior: SnackBarBehavior.floating));
+      context.showSnack(res.error ?? 'Action failed');
     }
   }
 

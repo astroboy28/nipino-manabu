@@ -2,8 +2,15 @@
 // Opens URL using platform channel (no external browser dependency needed)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../widgets/app_snackbar.dart';
 
 final _navigatorKey = GlobalKey<NavigatorState>();
+
+/// Opens [url] externally and tells the user when nothing could handle it.
+Future<void> openUrlOrWarn(BuildContext context, String url) async {
+  if (await openExternalUrl(url)) return;
+  if (context.mounted) context.showSnack('Could not open $url');
+}
 
 Future<bool> openExternalUrl(String url) async {
   try {

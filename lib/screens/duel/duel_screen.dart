@@ -11,6 +11,7 @@ import '../../services/auth_provider.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/quiz_media_widget.dart';
 import 'package:flutter/services.dart';
+import '../../widgets/app_snackbar.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Duel hub: create or browse rooms
@@ -92,9 +93,7 @@ class _DuelHubScreenState extends State<DuelHubScreen> {
     }
   }
 
-  void _showError(String msg) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(msg), backgroundColor: AppColors.red,
-        behavior: SnackBarBehavior.floating));
+  void _showError(String msg) => context.showErrorSnack(msg);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -285,9 +284,7 @@ class _DuelLobbyScreenState extends State<DuelLobbyScreen> {
       await SocialApiService.inviteUserToDuel(
         roomId: _state!.room.id, inviteeId: result);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Invitation sent!'),
-              behavior: SnackBarBehavior.floating));
+        context.showSnack('Invitation sent!');
       }
     }
   }
@@ -521,11 +518,7 @@ class _DuelQuizScreenState extends State<DuelQuizScreen>
       // locked. Forfeit explicitly instead so the duel ends now.
       await SocialApiService.forfeitDuel(widget.roomState.room.id);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Connection lost — you forfeited this duel.'),
-          backgroundColor: AppColors.red,
-          behavior: SnackBarBehavior.floating,
-        ));
+        context.showErrorSnack('Connection lost — you forfeited this duel.');
       }
       await _pollState();
       if (mounted) _finishDuel();
