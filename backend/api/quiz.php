@@ -148,8 +148,10 @@ function handleSubmit(PDO $db):void{
                ->execute([$userId,-$actualLost,$newBal,"Quiz penalty — $wrongCount wrong answer(s) in $level $category"]);
         }
         $db->commit();
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         $db->rollBack();
+        Monitor::error('quiz_submit',$e->getMessage(),
+            ['level'=>$level,'category'=>$category],$userId);
         respond(500,false,'Failed to save quiz result.'); return;
     }
     $today=date('Y-m-d'); $yday=date('Y-m-d',strtotime('-1 day')); $last=$uRow['last_quiz_date']??null;

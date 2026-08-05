@@ -141,6 +141,9 @@ class RateLimiter {
         try {
             return (bool)(self::redis()->get("blacklist:$ip") ?? false);
         } catch (\Throwable $e) {
+            // Still fails open, but a security check that stops enforcing
+            // must not do so silently.
+            error_log('Blacklist lookup failed (failing open): ' . $e->getMessage());
             return false;
         }
     }
@@ -155,7 +158,13 @@ class RateLimiter {
         try {
             $v = self::redis()->get("cache:$key");
             return $v === false ? null : (string)$v;
-        } catch (\Throwable $e) { return null; }
+        } catch (\Throwable $e) {
+            // Indistinguishable from a cache miss to callers, so log it: a
+            // permanently unreachable cache silently disables dedup/TTL logic
+            // built on top of it (e.g. duel question sets, email token dedup).
+            error_log('Cache get error: ' . $e->getMessage());
+            return null;
+        }
     }
 
     public static function cacheDel(string $key): void {

@@ -3,7 +3,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-final _navigatorKey = GlobalKey<NavigatorState>();
+import 'api_error.dart';
+
+/// Set once at startup (see main.dart). The fallback dialog needs a navigator
+/// that is actually attached to the running app — this file used to declare its
+/// own private GlobalKey, which was never given to any MaterialApp, so
+/// `currentContext` was always null: when the platform channel failed the
+/// fallback was skipped entirely and callers only saw `false`.
+GlobalKey<NavigatorState>? urlOpenerNavigatorKey;
 
 Future<bool> openExternalUrl(String url) async {
   try {
@@ -11,10 +18,14 @@ Future<bool> openExternalUrl(String url) async {
     const channel = MethodChannel('com.nipino.manabu/url_opener');
     final result = await channel.invokeMethod<bool>('open', {'url': url});
     if (result == true) return true;
-  } catch (_) {}
+  } catch (e, s) {
+    // Missing plugin / no handler on this platform is expected — the dialog
+    // below covers it — but it should still be visible rather than swallowed.
+    reportApiError('url_opener:$url', e, s);
+  }
 
   // Fallback: show dialog with URL and copy button
-  final context = _navigatorKey.currentContext;
+  final context = urlOpenerNavigatorKey?.currentContext;
   if (context != null && context.mounted) {
     await showDialog(
       context: context,

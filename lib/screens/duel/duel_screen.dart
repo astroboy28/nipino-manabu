@@ -377,10 +377,24 @@ class _DuelLobbyScreenState extends State<DuelLobbyScreen> {
                         // a refund, but SocialApiService.forfeitDuel() (which
                         // exists for exactly this) was never actually called.
                         final roomId = _state?.room.id;
+                        var left = true;
                         if (roomId != null) {
-                          await SocialApiService.forfeitDuel(roomId);
+                          left = await SocialApiService.forfeitDuel(roomId);
                         }
-                        if (mounted) Navigator.pop(context);
+                        if (!mounted) return;
+                        if (!left) {
+                          // Leaving failed server-side, so the bet is still
+                          // staked — popping regardless would look like a
+                          // successful refund.
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text(
+                                'Could not leave the lobby — check your connection and try again.'),
+                            backgroundColor: AppColors.red,
+                            behavior: SnackBarBehavior.floating,
+                          ));
+                          return;
+                        }
+                        Navigator.pop(context);
                       },
                       child: const Text('Leave lobby (coins refunded if not started)'),
                     ),

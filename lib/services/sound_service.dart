@@ -3,6 +3,8 @@
 import 'package:just_audio/just_audio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'api_error.dart';
+
 class SoundService {
   static final SoundService _instance = SoundService._internal();
   factory SoundService() => _instance;
@@ -35,8 +37,11 @@ class SoundService {
       await _player.setAsset('assets/sounds/$asset');
       await _player.seek(Duration.zero);
       await _player.play();
-    } catch (_) {
-      // Ignore playback errors (e.g. device silent mode issues)
+    } catch (e, s) {
+      // Playback stays best-effort (a missing asset or silent-mode quirk must
+      // never interrupt a quiz), but a permanently broken player used to be
+      // completely invisible.
+      reportApiError('sound:$asset', e, s);
     }
   }
 

@@ -31,6 +31,10 @@ class ObjectStorage {
         if(!in_array($code,[200,201],true)) throw new \RuntimeException("Storage HTTP $code: $res");
         return self::$publicBase.'/'.$storageKey;
     }
+    // Returns false (and logs) when the object could not be removed. This never
+    // issued its request at all: it read curl_getinfo() without calling
+    // curl_exec() first, so it always saw HTTP 0 and reported failure while
+    // leaving the file in the bucket — and its one caller ignored the result.
     public static function delete(string $storageKey):bool{
         self::boot();
         $date=gmdate('D, d M Y H:i:s T');
@@ -41,8 +45,15 @@ class ObjectStorage {
         curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_CUSTOMREQUEST=>'DELETE',
             CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_TIMEOUT=>15,
             CURLOPT_HTTPHEADER=>["Host:$host","Date:$date","Authorization: AWS ".self::$accessKey.":$sig"]]);
-        $code=curl_getinfo($ch,CURLINFO_HTTP_CODE); curl_close($ch);
-        return in_array($code,[200,204],true);
+        $res=curl_exec($ch);
+        $code=curl_getinfo($ch,CURLINFO_HTTP_CODE); $err=curl_error($ch); curl_close($ch);
+        if($err){ error_log("Storage delete cURL ($storageKey): $err"); return false; }
+        // 404 counts as deleted: the object is not in the bucket either way.
+        if(!in_array($code,[200,204,404],true)){
+            error_log("Storage delete HTTP $code ($storageKey): $res");
+            return false;
+        }
+        return true;
     }
     // Extension comes from the already-validated MIME type, not the
     // client-supplied filename — a file named shell.php containing valid

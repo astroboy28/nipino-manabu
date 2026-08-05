@@ -12,7 +12,9 @@ class Monitor {
             require_once dirname(__DIR__) . '/config/Database.php';
             self::$db = Database::connect();
         } catch (\Throwable $e) {
-            // If DB is down, fall back to file logging only
+            // Fall back to file logging only — but say so, otherwise the
+            // reason the error_log table has a hole in it is unknowable.
+            error_log('Monitor: DB unavailable, file logging only: ' . $e->getMessage());
         }
         return self::$db;
     }
@@ -159,6 +161,9 @@ class Monitor {
             Database::connect()->query('SELECT 1');
             $checks['database'] = 'ok';
         } catch (\Throwable $e) {
+            // The response only ever says 'error' (no internals to callers), so
+            // the cause has to go to the log or an outage is undiagnosable.
+            error_log('Health check: database error: ' . $e->getMessage());
             $checks['database'] = 'error';
         }
 
@@ -169,6 +174,7 @@ class Monitor {
             $v = RateLimiter::cacheGet('health_check');
             $checks['redis'] = $v === '1' ? 'ok' : 'error';
         } catch (\Throwable $e) {
+            error_log('Health check: redis error: ' . $e->getMessage());
             $checks['redis'] = 'error';
         }
 

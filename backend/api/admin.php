@@ -3,6 +3,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__).'/config/Database.php';
 function respond(int $code, bool $ok, string $msg, array $data = []): void { http_response_code($code); echo json_encode(array_merge(["success"=>$ok,"message"=>$msg], $data), JSON_UNESCAPED_UNICODE); }
 require_once dirname(__DIR__).'/middleware/Auth.php';
+require_once dirname(__DIR__).'/middleware/Monitor.php';
 require_once dirname(__DIR__).'/email/FCM.php';
 Auth::securityHeaders();
 $db = Database::connect();
@@ -79,8 +80,10 @@ function handleGiveCoins(PDO $db): void {
              VALUES (?,?,?,'admin_grant',?)"
         )->execute([$userId, $coins, $row['coins'], 'Coins granted via admin panel']);
         $db->commit();
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         $db->rollBack();
+        Monitor::error('admin_give_coins', $e->getMessage(),
+            ['coins' => $coins], $userId);
         respond(500, false, 'Grant failed.'); return;
     }
     respond(200, true, "Added $coins coins to user $userId.");
