@@ -144,11 +144,21 @@ function handleDeleteQuestion(PDO $db): void {
     respond(200, true, 'Question deactivated.');
 }
 function handleUploadAudio(PDO $db): void {
-    if (!isset($_FILES['audio'])) { respond(422, false, 'No file uploaded.'); return; }
+    if (!isset($_FILES['audio']) || $_FILES['audio']['error'] !== UPLOAD_ERR_OK) {
+        respond(422, false, 'No file uploaded or upload error.'); return;
+    }
     $file = $_FILES['audio'];
-    $ext  = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-    if (!in_array($ext, ['mp3','wav','ogg'])) { respond(422, false, 'Invalid file type.'); return; }
-    $filename = 'upload_' . uniqid() . '.' . $ext;
+    // The destination directory is served over HTTP, so the extension is
+    // derived from the sniffed MIME type rather than from the client-supplied
+    // filename — a file named clip.mp3.php (or clip.php with audio bytes)
+    // otherwise landed in the webroot with an executable extension.
+    $mimeExt = ['audio/mpeg' => 'mp3', 'audio/mp3' => 'mp3', 'audio/wav' => 'wav',
+                'audio/x-wav' => 'wav', 'audio/ogg' => 'ogg', 'audio/vorbis' => 'ogg'];
+    $mime = (string) mime_content_type($file['tmp_name']);
+    if (!isset($mimeExt[$mime])) { respond(422, false, 'Invalid file type. MP3, WAV or OGG only.'); return; }
+    if ((int)$file['size'] > 8 * 1024 * 1024) { respond(422, false, 'File too large. Max 8 MB.'); return; }
+    $ext = $mimeExt[$mime];
+    $filename = 'upload_' . bin2hex(random_bytes(8)) . '.' . $ext;
     $dest = '/var/www/nipino-manabu/backend/audio/' . $filename;
     if (!move_uploaded_file($file['tmp_name'], $dest)) { respond(500, false, 'Upload failed.'); return; }
     $url = 'https://api.nipino-manabu.com/audio/' . $filename;
@@ -171,7 +181,12 @@ function handleGenerateTTS(PDO $db): void {
     if (!str_ends_with($filename, '.mp3')) $filename .= '.mp3';
     $dest = '/var/www/nipino-manabu/backend/audio/' . $filename;
     $result = shell_exec("python3 -c \"from gtts import gTTS; tts=gTTS(text=" . escapeshellarg($text) . ",lang='ja'); tts.save(" . escapeshellarg($dest) . ")\" 2>&1");
-    if (!file_exists($dest)) { respond(500, false, 'TTS generation failed: ' . $result); return; }
+    if (!file_exists($dest)) {
+        // The interpreter's stderr (paths, module versions, tracebacks) goes to
+        // the error log, not to the HTTP response.
+        error_log('TTS generation failed: ' . (string)$result);
+        respond(500, false, 'TTS generation failed.'); return;
+    }
     $url = 'https://api.nipino-manabu.com/audio/' . $filename;
     respond(200, true, 'Audio generated.', ['url' => $url, 'filename' => $filename]);
 }

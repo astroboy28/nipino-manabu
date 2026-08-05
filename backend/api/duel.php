@@ -631,12 +631,13 @@ function handleGetRoom(PDO $db): void {
     $qData  = [];
     if (!empty($qIds)) {
         $inList = implode(',', array_map('intval', $qIds));
-        $qRes   = $db->query(
+        $qRes   = $db->prepare(
             "SELECT id, question_text, question_type, options,
-               CASE WHEN '{$room['status']}'='finished' THEN correct_index ELSE NULL END AS correct_index,
+               CASE WHEN ?='finished' THEN correct_index ELSE NULL END AS correct_index,
                point_value, memory_tip, image_url, audio_url, media_credit
              FROM quiz_questions WHERE id IN ($inList)"
         );
+        $qRes->execute([(string)$room['status']]);
         $qMap = [];
         foreach ($qRes->fetchAll() as $q) {
             $q['options'] = json_decode($q['options'], true);

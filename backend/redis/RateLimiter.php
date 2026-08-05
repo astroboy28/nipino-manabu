@@ -5,6 +5,7 @@ declare(strict_types=1);
 
 class RateLimiter {
     private static ?\Redis $redis = null;
+    private static bool $degraded = false;
 
     // ── Connect to Redis (singleton) ──────────────────────────────────────────
     private static function redis(): \Redis {
@@ -29,8 +30,9 @@ class RateLimiter {
             self::$redis = $r;
         } catch (\RedisException $e) {
             error_log('Redis connection failed: ' . $e->getMessage());
-            // Fail open to file-based fallback (never block app on Redis failure)
-            return self::fileFallback();
+            // Degrade to local file counters — see fileFallback()/allowFile().
+            self::$redis = self::fileFallback();
+            return self::$redis;
         }
 
         return self::$redis;
@@ -41,6 +43,7 @@ class RateLimiter {
     public static function allow(string $key, int $maxRequests, int $windowSeconds): bool {
         try {
             $r   = self::redis();
+            if (self::$degraded) return self::allowFile($key, $maxRequests, $windowSeconds);
             $now = microtime(true);
             $win = $now - $windowSeconds;
 
@@ -60,7 +63,50 @@ class RateLimiter {
 
         } catch (\Throwable $e) {
             error_log('RateLimiter error: ' . $e->getMessage());
-            return true; // Fail open
+            // Degrade to the local file counter instead of allowing every
+            // request through: this is the only brute-force control in front
+            // of login/register/password-reset, so failing open turns a Redis
+            // outage into an unlimited credential-stuffing window.
+            return self::allowFile($key, $maxRequests, $windowSeconds);
+        }
+    }
+
+    // ── Local fixed-window counter, used whenever Redis is unreachable ────────
+    // Per-web-server rather than cluster-wide, so the effective limit is
+    // maxRequests x number of app servers — still bounded, unlike allow-all.
+    private static function allowFile(string $key, int $maxRequests, int $windowSeconds): bool {
+        try {
+            $dir = sys_get_temp_dir() . '/nipino_rl/';
+            if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) return false;
+            $file = $dir . hash('sha256', $key) . '.json';
+            $now  = time();
+
+            $fh = fopen($file, 'c+');
+            if ($fh === false) return false;
+            try {
+                if (!flock($fh, LOCK_EX)) return false;
+                $raw  = stream_get_contents($fh);
+                $data = json_decode($raw ?: '', true);
+                if (!is_array($data)
+                    || !isset($data['count'], $data['window_start'])
+                    || $now - (int)$data['window_start'] > $windowSeconds) {
+                    $data = ['count' => 0, 'window_start' => $now];
+                }
+                $data['count'] = (int)$data['count'] + 1;
+                ftruncate($fh, 0);
+                rewind($fh);
+                fwrite($fh, json_encode($data));
+                fflush($fh);
+            } finally {
+                flock($fh, LOCK_UN);
+                fclose($fh);
+            }
+            return $data['count'] <= $maxRequests;
+        } catch (\Throwable $e) {
+            error_log('RateLimiter file fallback error: ' . $e->getMessage());
+            // Nothing left to count with — deny rather than hand out an
+            // unlimited-attempt window.
+            return false;
         }
     }
 
@@ -112,11 +158,13 @@ class RateLimiter {
         self::enforce($ip, 'api_general', 200, 60); // 200/min per IP
     }
 
-    // ── File-based fallback (when Redis unavailable) ──────────────────────────
+    // ── Redis stand-in used when Redis is unavailable ─────────────────────────
+    // Counting happens in allowFile() (self::$degraded); this object only
+    // exists so the cache/blacklist helpers below have something inert to
+    // call instead of throwing.
     private static function fileFallback(): \Redis {
-        // Return a dummy that always allows (fail open)
-        // In production, alert your monitoring if this path is hit
-        error_log('ALERT: RateLimiter falling back to permissive mode — Redis unavailable');
+        self::$degraded = true;
+        error_log('ALERT: RateLimiter degraded to local file counters — Redis unavailable');
         return new class extends \Redis {
             public function zRemRangeByScore($key, $min, $max): int { return 0; }
             public function zCard($key): int { return 0; }

@@ -29,6 +29,12 @@ RewriteRule ^_backup - [F,L]
 # daily.php also self-checks PHP_SAPI, but deny it at the web-server level too.
 RewriteRule ^cron/ - [F,L]
 
+# tests/ is the CLI regression suite (tests/integration_test.php). Every test
+# in it registers/mutates real rows against whatever host it runs on, so an
+# HTTP hit on it is a remotely triggerable write. The script self-checks
+# PHP_SAPI too; deny the path here as well.
+RewriteRule ^tests/ - [F,L]
+
 # .well-known (deep links — Apple and Google verify these, must be 200 with NO redirect)
 RewriteRule ^\.well-known/apple-app-site-association$ api/wellknown.php?file=apple-app-site-association [QSA,L,NS]
 RewriteRule ^\.well-known/assetlinks\.json$ api/wellknown.php?file=assetlinks.json [QSA,L,NS]

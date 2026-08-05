@@ -144,6 +144,11 @@ if (urlToken) {
   document.getElementById('auth-token').value = urlToken;
   document.getElementById('auth-section').style.display = 'none';
   authToken = urlToken;
+  // Drop the token from the visible URL immediately: it's a live bearer
+  // token, and leaving it in the query string means it ends up in browser
+  // history, in whatever the user shares/bookmarks, and in the Referer of
+  // any outbound navigation from this page.
+  history.replaceState(null, '', window.location.pathname);
   loadBalance();
 }
 
