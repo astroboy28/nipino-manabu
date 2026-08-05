@@ -12,6 +12,11 @@
 // else via login, so re-running this often doesn't burn the quota.
 declare(strict_types=1);
 
+// CLI-only, like backend/cron/*. This file lives inside the deployed webroot,
+// so without this guard a plain GET on /tests/integration_test.php runs the
+// whole mutating suite against that host.
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
+
 $BASE = getenv('NIPINO_TEST_BASE_URL') ?: 'http://localhost:8080/v1';
 if (str_contains($BASE, 'api.nipino-manabu.com')) {
     fwrite(STDERR, "Refusing to run against production. Set NIPINO_TEST_BASE_URL to staging.\n");

@@ -35,6 +35,10 @@ class Auth {
         // CORS — restrict to your app domains
         $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
         $allowed = ['https://nipino-manabu.com', 'https://api.nipino-manabu.com'];
+        // The Allow-Origin value depends on the request's Origin, so any
+        // shared cache in front of this API must key on it too — otherwise a
+        // response allowing one origin can be served to another.
+        header('Vary: Origin');
         if (in_array($origin, $allowed, true)) {
             header("Access-Control-Allow-Origin: $origin");
         }

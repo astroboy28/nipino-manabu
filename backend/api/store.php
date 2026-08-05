@@ -304,7 +304,7 @@ function checkAppleSubscriptionStatus(string $originalTransactionId): array {
         ? 'https://api.storekit.itunes.apple.com'
         : 'https://api.storekit-sandbox.itunes.apple.com';
 
-    $ch = curl_init("$base/inApps/v1/subscriptions/$originalTransactionId");
+    $ch = curl_init("$base/inApps/v1/subscriptions/" . rawurlencode($originalTransactionId));
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_HTTPHEADER     => ["Authorization: Bearer $jwt"],
@@ -421,11 +421,17 @@ function verifyGoogleReceipt(string $purchaseToken, string $productId, bool $isS
     // Subscriptions and one-time products are two entirely different Play
     // Developer API resources — calling "purchases/products" for a
     // subscription purchaseToken (or vice versa) returns a 4xx error.
+    // Every segment is URL-encoded: purchaseToken comes straight from the
+    // client, so an unencoded '/' or '..' in it rewrites the request path and
+    // can point verification at a different Play resource than intended.
+    $pkgSeg   = rawurlencode($packageName);
+    $prodSeg  = rawurlencode($productId);
+    $tokenSeg = rawurlencode($purchaseToken);
     $url = $isSubscription
         ? "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-          . "$packageName/purchases/subscriptions/$productId/tokens/$purchaseToken"
+          . "$pkgSeg/purchases/subscriptions/$prodSeg/tokens/$tokenSeg"
         : "https://androidpublisher.googleapis.com/androidpublisher/v3/applications/"
-          . "$packageName/purchases/products/$productId/tokens/$purchaseToken";
+          . "$pkgSeg/purchases/products/$prodSeg/tokens/$tokenSeg";
 
     $ch = curl_init($url);
     curl_setopt_array($ch, [

@@ -354,6 +354,19 @@ const API = 'https://api.nipino-manabu.com/v1';
 let token = localStorage.getItem('nm_admin_token');
 let currentUser = null;
 
+// ── Escaping helpers ─────────────────────────────────────────────────────────
+// Everything rendered below comes from the API, and several of those fields
+// are user-controlled (username, email, question text, ban reason, log
+// message). Interpolating them raw into innerHTML made the admin panel a
+// stored-XSS sink, executing in the one session that holds an admin token.
+const ESC_MAP = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ESC_MAP[c]);
+// For a value landing inside a single-quoted JS string inside an HTML
+// attribute (onclick="fn('…')"): escape for JS first, then for HTML.
+const escJs = v => esc(JSON.stringify(String(v ?? '')).slice(1, -1).replace(/'/g, "\\'"));
+// Media URLs: http(s) only, so a stored javascript:/data: URL can't run.
+const escUrl = v => /^https?:\/\//i.test(String(v ?? '')) ? esc(v) : '';
+
 if (token) {
   fetch(`${API}/admin?action=stats`, {headers:{'Authorization':'Bearer '+token}})
     .then(r => r.json())
@@ -452,9 +465,9 @@ async function loadDashboard() {
   const data = await apiFetch('/admin?action=stats');
   if (!data.success) { grid.innerHTML = '<div class="loading">Failed to load.</div>'; return; }
   grid.innerHTML = `
-    <div class="stat-card red"><div class="label">Total Users</div><div class="value">${data.total_users}</div><div class="sub">Registered accounts</div></div>
-    <div class="stat-card"><div class="label">Questions</div><div class="value">${data.total_questions}</div><div class="sub">Active questions</div></div>
-    <div class="stat-card green"><div class="label">Quizzes Taken</div><div class="value">${data.total_quizzes}</div><div class="sub">All time</div></div>
+    <div class="stat-card red"><div class="label">Total Users</div><div class="value">${esc(data.total_users)}</div><div class="sub">Registered accounts</div></div>
+    <div class="stat-card"><div class="label">Questions</div><div class="value">${esc(data.total_questions)}</div><div class="sub">Active questions</div></div>
+    <div class="stat-card green"><div class="label">Quizzes Taken</div><div class="value">${esc(data.total_quizzes)}</div><div class="sub">All time</div></div>
     <div class="stat-card gold"><div class="label">Total Coins</div><div class="value">${(data.total_coins||0).toLocaleString()}</div><div class="sub">Across all users</div></div>`;
 }
 
@@ -467,19 +480,19 @@ async function loadUsers() {
   el.innerHTML = `<table><thead><tr><th>ID</th><th>Username</th><th>Email</th><th>Level</th><th>Coins</th><th>Streak</th><th>Verified</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>${data.users.map(u=>`<tr>
       <td style="color:var(--muted)">#${u.id}</td>
-      <td><strong>${u.username}</strong>${u.is_admin?' <span class="badge badge-blue">Admin</span>':''}</td>
-      <td style="color:var(--muted);font-size:12px">${u.email}</td>
-      <td><span class="badge badge-gray">${u.current_level}</span></td>
-      <td><strong style="color:var(--gold)">🪙 ${u.coins}</strong></td>
-      <td>🔥 ${u.streak_days}</td>
+      <td><strong>${esc(u.username)}</strong>${u.is_admin?' <span class="badge badge-blue">Admin</span>':''}</td>
+      <td style="color:var(--muted);font-size:12px">${esc(u.email)}</td>
+      <td><span class="badge badge-gray">${esc(u.current_level)}</span></td>
+      <td><strong style="color:var(--gold)">🪙 ${esc(u.coins)}</strong></td>
+      <td>🔥 ${esc(u.streak_days)}</td>
       <td>${u.is_verified?'<span class="badge badge-green">✓ Yes</span>':'<span class="badge badge-red">✗ No</span>'}</td>
-      <td>${u.banned_at?`<span class="badge badge-red" title="${u.ban_reason||''}">Banned</span>`:'<span class="badge badge-green">Active</span>'}</td>
+      <td>${u.banned_at?`<span class="badge badge-red" title="${esc(u.ban_reason||'')}">Banned</span>`:'<span class="badge badge-green">Active</span>'}</td>
       <td style="white-space:nowrap">
-        <button class="btn btn-outline btn-sm" onclick="openGiveCoins(${u.id},'${u.username.replace(/'/g,"\\'")}')">+ Coins</button>
-        <button class="btn btn-outline btn-sm" onclick="toggleAdmin(${u.id},'${u.username.replace(/'/g,"\\'")}',${!!u.is_admin})">${u.is_admin?'Revoke admin':'Make admin'}</button>
+        <button class="btn btn-outline btn-sm" onclick="openGiveCoins(${u.id},'${escJs(u.username)}')">+ Coins</button>
+        <button class="btn btn-outline btn-sm" onclick="toggleAdmin(${u.id},'${escJs(u.username)}',${!!u.is_admin})">${u.is_admin?'Revoke admin':'Make admin'}</button>
         ${u.banned_at
-          ? `<button class="btn btn-outline btn-sm" onclick="unbanUser(${u.id},'${u.username.replace(/'/g,"\\'")}')">Unban</button>`
-          : `<button class="btn btn-outline btn-sm" onclick="openBanUser(${u.id},'${u.username.replace(/'/g,"\\'")}')" ${u.is_admin?'disabled title="Revoke admin access first"':''}>Ban</button>`}
+          ? `<button class="btn btn-outline btn-sm" onclick="unbanUser(${u.id},'${escJs(u.username)}')">Unban</button>`
+          : `<button class="btn btn-outline btn-sm" onclick="openBanUser(${u.id},'${escJs(u.username)}')" ${u.is_admin?'disabled title="Revoke admin access first"':''}>Ban</button>`}
       </td>
     </tr>`).join('')}</tbody></table>
     <div class="pagination"><span class="pg-info">Showing ${data.users.length} of ${data.total} users</span></div>`;
@@ -512,11 +525,11 @@ async function loadQuestions(page) {
       const opts = typeof q.options==='string'?JSON.parse(q.options):q.options;
       return `<tr>
         <td style="color:var(--muted)">#${q.id}</td>
-        <td><span class="badge badge-gray">${q.level}</span></td>
-        <td><span class="badge badge-gray">${q.category}</span></td>
-        <td style="font-family:serif;font-size:18px;font-weight:700;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${q.question_text}">${q.question_text}</td>
-        <td><span class="badge badge-green">${opts[q.correct_index]||'-'}</span></td>
-        <td>${q.audio_url?`<audio src="${q.audio_url}" style="height:24px;width:120px" controls></audio>`:'<span style="color:var(--muted);font-size:11px">—</span>'}</td>
+        <td><span class="badge badge-gray">${esc(q.level)}</span></td>
+        <td><span class="badge badge-gray">${esc(q.category)}</span></td>
+        <td style="font-family:serif;font-size:18px;font-weight:700;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(q.question_text)}">${esc(q.question_text)}</td>
+        <td><span class="badge badge-green">${esc(opts[q.correct_index]||'-')}</span></td>
+        <td>${escUrl(q.audio_url)?`<audio src="${escUrl(q.audio_url)}" style="height:24px;width:120px" controls></audio>`:'<span style="color:var(--muted);font-size:11px">—</span>'}</td>
         <td>${q.is_active?'<span class="badge badge-green">Active</span>':'<span class="badge badge-red">Inactive</span>'}</td>
         <td style="display:flex;gap:4px;flex-wrap:wrap">
           <button class="btn btn-outline btn-sm" onclick="editQuestion(_questionsMap[${q.id}])">Edit</button>
@@ -601,10 +614,10 @@ async function loadLogs() {
   el.innerHTML = `<table><thead><tr><th>Time</th><th>Level</th><th>Context</th><th>Message</th><th>User</th></tr></thead>
     <tbody>${data.logs.map(l=>`<tr>
       <td style="color:var(--muted);font-size:12px;white-space:nowrap">${new Date(l.created_at).toLocaleString()}</td>
-      <td><span class="badge ${l.level==='error'?'badge-red':l.level==='warn'?'badge-gray':'badge-blue'}">${l.level}</span></td>
-      <td style="font-size:12px">${l.context||''}</td>
-      <td style="font-size:12px">${(l.message||'').replace(/</g,'&lt;')}</td>
-      <td style="color:var(--muted);font-size:12px">${l.user_id?'#'+l.user_id:'—'}</td>
+      <td><span class="badge ${l.level==='error'?'badge-red':l.level==='warn'?'badge-gray':'badge-blue'}">${esc(l.level)}</span></td>
+      <td style="font-size:12px">${esc(l.context||'')}</td>
+      <td style="font-size:12px">${esc(l.message||'')}</td>
+      <td style="color:var(--muted);font-size:12px">${l.user_id?'#'+esc(l.user_id):'—'}</td>
     </tr>`).join('')}</tbody></table>`;
 }
 

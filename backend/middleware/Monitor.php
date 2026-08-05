@@ -172,7 +172,9 @@ class Monitor {
             $checks['redis'] = 'error';
         }
 
-        $checks['php']     = PHP_VERSION;
+        // No PHP_VERSION here — /health is public (load balancers and uptime
+        // monitors hit it unauthenticated), and the exact patch level only
+        // helps someone matching the host against interpreter CVEs.
         $checks['time']    = date('c');
         $checks['version'] = '1.0.0';
 
