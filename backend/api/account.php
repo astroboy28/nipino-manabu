@@ -100,13 +100,19 @@ function handleRequestDeletion(PDO $db, string $ip): void {
          VALUES (?, ?, ?)"
     )->execute([$userId, hash('sha256', $cancelToken), $deleteAt]);
 
-    // Email confirmation with cancel link
-    Mailer::sendDeletionScheduled(
+    // Email confirmation with cancel link. This mail carries the only copy of
+    // $cancelToken (we store just its hash), so a send failure means the user
+    // has no emailed way to stop the deletion — don't let that pass unnoticed.
+    if (!Mailer::sendDeletionScheduled(
         $user['email'],
         $user['username'],
         $deleteAt,
         $cancelToken
-    );
+    )) {
+        Monitor::error('account_deletion',
+            'Deletion-scheduled email failed; user has no emailed cancel link',
+            ['delete_at' => $deleteAt], $userId);
+    }
 
     Monitor::info('account_deletion', 'Deletion scheduled', [
         'user_id' => $userId,
@@ -235,7 +241,10 @@ function handleCancelDeletion(PDO $db): void {
        ->execute([$userId]);
 
     // Notify by email that deletion was cancelled
-    Mailer::sendDeletionCancelled($user['email'], $user['username']);
+    if (!Mailer::sendDeletionCancelled($user['email'], $user['username'])) {
+        Monitor::warn('account_deletion',
+            'Deletion-cancelled email failed', [], $userId);
+    }
 
     Monitor::info('account_deletion', 'Deletion cancelled', [], $userId);
     respond(200, true,
@@ -285,7 +294,10 @@ function handleConfirmCancelDeletion(PDO $db, string $ip): void {
         respond(500, false, 'Cancellation failed. Try again.'); return;
     }
 
-    Mailer::sendDeletionCancelled($row['email'], $row['username']);
+    if (!Mailer::sendDeletionCancelled($row['email'], $row['username'])) {
+        Monitor::warn('account_deletion',
+            'Deletion-cancelled email failed', [], (int)$row['user_id']);
+    }
 
     Monitor::info('account_deletion', 'Deletion cancelled via emailed token', [], $row['user_id']);
     respond(200, true,

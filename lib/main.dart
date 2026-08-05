@@ -13,6 +13,7 @@ import 'services/iap_listener_service.dart';
 import 'services/auth_provider.dart';
 import 'services/notification_service.dart';
 import 'services/social_api_service.dart';
+import 'services/url_opener.dart';
 import 'screens/splash_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
@@ -75,6 +76,7 @@ class _NipinoManabuAppState extends State<NipinoManabuApp> {
   void initState() {
     super.initState();
     ApiService.onSessionExpired = _handleSessionExpired;
+    urlOpenerNavigatorKey = widget.navigatorKey;
     _initDeepLinks();
     IapListenerService.instance.start(widget.navigatorKey);
   }
@@ -89,10 +91,16 @@ class _NipinoManabuAppState extends State<NipinoManabuApp> {
     try {
       final initial = await appLinks.getInitialLink();
       if (initial != null) _handleLink(initial);
-    } catch (_) {}
+    } catch (e, s) {
+      // A failure here means a cold-start deep link (referral invite, password
+      // reset, verification) was dropped — the user just lands on /splash with
+      // no idea why, so it needs to be reported.
+      FirebaseCrashlytics.instance
+          .recordError(e, s, reason: 'initial_deep_link_error');
+    }
     _linkSub = appLinks.uriLinkStream.listen(_handleLink,
-        onError: (e) => FirebaseCrashlytics.instance
-            .recordError(e, null, reason: 'deep_link_error'));
+        onError: (Object e, StackTrace s) => FirebaseCrashlytics.instance
+            .recordError(e, s, reason: 'deep_link_error'));
   }
 
   void _handleLink(Uri uri) {

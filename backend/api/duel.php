@@ -305,8 +305,10 @@ function handleJoin(PDO $db): void {
         )->execute([$userId, $room['id']]);
 
         $db->commit();
-    } catch (\Exception $e) {
+    } catch (\Throwable $e) {
         $db->rollBack();
+        Monitor::error('duel_join', $e->getMessage(),
+            ['room_id' => $room['id']], $userId);
         respond(500, false, 'Failed to join room.'); return;
     }
 

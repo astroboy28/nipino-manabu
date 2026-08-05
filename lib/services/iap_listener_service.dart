@@ -13,6 +13,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:provider/provider.dart';
+import 'api_error.dart';
 import 'api_service.dart';
 import 'auth_provider.dart';
 
@@ -36,7 +37,19 @@ class IapListenerService {
     if (_started) return;
     _started = true;
     _navigatorKey = navigatorKey;
-    _sub = _iap.purchaseStream.listen(_handle, onError: (_) {});
+    // A purchase stream error means the platform billing connection broke —
+    // silently dropping it left a paying user with no coins and no message.
+    _sub = _iap.purchaseStream.listen(
+      (purchases) => _handle(purchases).catchError((Object e, StackTrace s) {
+        reportApiError('iap:handle_purchases', e, s);
+        onError?.call('Could not finish processing your purchase.');
+      }),
+      onError: (Object e, StackTrace s) {
+        reportApiError('iap:purchase_stream', e, s);
+        onError?.call('Store connection error. Your purchase will be '
+            'restored automatically once it recovers.');
+      },
+    );
   }
 
   void stop() {
@@ -67,7 +80,17 @@ class IapListenerService {
       );
 
       if (res.success) {
-        await _iap.completePurchase(purchase);
+        // Completing is what stops the platform redelivering it — if this
+        // throws we must not report success, or the coins-granted dialog
+        // shows while the transaction stays stuck in the queue.
+        try {
+          await _iap.completePurchase(purchase);
+        } catch (e, s) {
+          reportApiError('iap:complete_purchase', e, s);
+          onError?.call('Purchase credited, but the store could not confirm '
+              'it. Restart the app if your coins are missing.');
+          continue;
+        }
         final ctx = _navigatorKey?.currentContext;
         if (ctx != null && ctx.mounted) {
           await ctx.read<AuthProvider>().refreshUser();
@@ -76,6 +99,10 @@ class IapListenerService {
             (res.data?['coins_granted'] ?? 0) as int,
             res.data?['subscription_expires_at'] as String?);
       } else {
+        reportApiError('iap:validate_purchase',
+            StateError('validation failed (${res.statusCode}): '
+                '${res.error ?? 'no message'}'),
+            StackTrace.current);
         onError?.call(res.error ?? 'Purchase verification failed.');
       }
     }

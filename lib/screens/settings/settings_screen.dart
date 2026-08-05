@@ -54,11 +54,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
       final granted = settings.authorizationStatus ==
           AuthorizationStatus.authorized;
+      // Permission alone doesn't deliver anything — the backend has to have
+      // the token. If storing it failed, the switch must not claim
+      // notifications are on.
+      var registered = granted;
       if (granted) {
         final token = await FirebaseMessaging.instance.getToken();
-        if (token != null) await ApiService.updateFcmToken(token);
+        registered = token != null && await ApiService.updateFcmToken(token);
+        if (!registered && mounted) {
+          _showSnack('Could not enable notifications right now. '
+              'Check your connection and try again.');
+        }
       }
-      setState(() { _notifEnabled = granted; _loadingNotif = false; });
+      setState(() { _notifEnabled = registered; _loadingNotif = false; });
     } else {
       // On iOS you can't programmatically revoke — direct to Settings
       if (Platform.isIOS) {
@@ -67,9 +75,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'Settings → Notifications → Nipino-Manabu',
         );
       }
-      // Remove FCM token from backend so no pushes are sent
-      await ApiService.updateFcmToken('');
-      setState(() { _notifEnabled = false; _loadingNotif = false; });
+      // Remove FCM token from backend so no pushes are sent. If that request
+      // failed the backend still has the token and will keep pushing, so
+      // don't show this as switched off.
+      final cleared = await ApiService.updateFcmToken('');
+      if (!cleared && mounted) {
+        _showSnack('Could not turn off notifications right now. '
+            'Check your connection and try again.');
+      }
+      setState(() { _notifEnabled = !cleared; _loadingNotif = false; });
     }
   }
 

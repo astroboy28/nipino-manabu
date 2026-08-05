@@ -64,7 +64,17 @@ function handleRegister(PDO $db, array $body, string $ip): void {
     foreach (["N5","N4","N3","N2","N1"] as $l) {
         $seed->execute([(int)$user["id"], $l]);
     }
-    try { try { Mailer::sendVerification($email, $username, $tok); } catch (\Exception $e) { error_log("Mail error: " . $e->getMessage()); } } catch (\Exception $e) { error_log("Mail error: " . $e->getMessage()); }
+    // Sending is best-effort (the account exists either way and the user can
+    // ask for a new link), but a false return means nobody will ever receive
+    // this token — Mailer::send() reports transport failures that way instead
+    // of throwing, so the return value has to be checked, not just exceptions.
+    try {
+        if (!Mailer::sendVerification($email, $username, $tok)) {
+            error_log("Verification email not sent to $email (user {$user['id']})");
+        }
+    } catch (\Throwable $e) {
+        error_log('Verification email error for user ' . $user['id'] . ': ' . $e->getMessage());
+    }
     [$access, $refresh] = issueTokens($db, (int)$user["id"], $user["username"]);
     respond(201, true, "Account created. Check your email to verify your address.", [
         "user"           => $user,
@@ -90,7 +100,9 @@ function handleVerifyEmail(PDO $db): void {
             <h2 style="color:#CC0000">Link expired or already used</h2>
             <p>Request a new verification email from the app.</p></body></html>'; return;
     }
-    Mailer::sendWelcome($user['email'],$user['username']);
+    if (!Mailer::sendWelcome($user['email'],$user['username'])) {
+        error_log("Welcome email not sent to user {$user['id']}");
+    }
     echo '<html><head><meta http-equiv="refresh" content="3;url=nipinomanabu://email-verified"></head>
         <body style="font-family:sans-serif;text-align:center;padding:60px">
         <h2 style="color:#1A7A3C">&#10003; Email verified!</h2>
@@ -107,7 +119,11 @@ function handleResendVerification(PDO $db, array $body, string $ip): void {
     $tok=bin2hex(random_bytes(32)); $tokHash=hash('sha256',$tok);
     $db->prepare("UPDATE users SET email_verify_token=?,email_verify_expires=NOW() + '24 hours'::interval WHERE id=?")
         ->execute([$tokHash,$user['id']]);
-    Mailer::sendVerification($email,$user['username'],$tok);
+    // The response is deliberately vague (no account enumeration), so the log
+    // is the only place a failed resend can show up.
+    if (!Mailer::sendVerification($email,$user['username'],$tok)) {
+        error_log("Resent verification email not sent to user {$user['id']}");
+    }
     respond(200,true,'If unverified, a new link was sent.');
 }
 
@@ -146,7 +162,12 @@ function handleForgotPassword(PDO $db, array $body, string $ip): void {
     $tok=bin2hex(random_bytes(32)); $tokHash=hash('sha256',$tok);
     $db->prepare("INSERT INTO password_reset_tokens (user_id,token_hash,expires_at) VALUES (?,?,NOW() + '1 hour'::interval)")
         ->execute([$user['id'],$tokHash]);
-    Mailer::sendPasswordReset($email,$user['username'],$tok);
+    // Same as above: the user is told a link was sent regardless, so a send
+    // failure is invisible unless it's logged — and the token just issued is
+    // then unusable, leaving them locked out with no explanation.
+    if (!Mailer::sendPasswordReset($email,$user['username'],$tok)) {
+        error_log("Password reset email not sent to user {$user['id']}");
+    }
     respond(200,true,'If registered, a reset link was sent.');
 }
 

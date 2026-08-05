@@ -162,8 +162,10 @@ async function loadBalance() {
       const data = await res.json();
       document.getElementById('balance-val').textContent = `${data.user.coins} coins`;
       document.getElementById('balance-box').style.display = 'flex';
+    } else {
+      console.error('Could not load balance: HTTP ' + res.status);
     }
-  } catch(e) {}
+  } catch(e) { console.error('Could not load balance', e); }
 }
 
 // ── Load products ─────────────────────────────────────────────────────────────
@@ -293,7 +295,11 @@ async function pollOrderStatus() {
         document.getElementById('balance-val').textContent = `${data.total_coins} coins`;
         return;
       }
-    } catch(e) {}
+    } catch(e) {
+      // Keep polling (the order may still be settling), but a run of these is
+      // the explanation for the "could not confirm" message below.
+      console.error('Order status poll failed', e);
+    }
   }
   showError('Payment may have succeeded but we could not confirm. Check your coin balance in the app.');
 }

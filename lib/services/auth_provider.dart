@@ -1,6 +1,7 @@
 // lib/services/auth_provider.dart
 import 'package:flutter/foundation.dart';
 import '../models/models.dart';
+import 'api_error.dart';
 import 'api_service.dart';
 import 'social_api_service.dart';
 
@@ -90,7 +91,17 @@ class AuthProvider extends ChangeNotifier {
     final res = await SocialApiService.claimReferral(code);
     if (res.statusCode != 0) {
       await ApiService.clearPendingReferralCode();
-      if (res.success) await refreshUser(); // coins were just credited
+      if (res.success) {
+        await refreshUser(); // coins were just credited
+      } else {
+        // The stored code is dropped either way, so a rejection (already
+        // claimed, self-referral, cap reached) is the last trace that the
+        // promised bonus never landed.
+        reportApiError('auth:claim_pending_referral',
+            StateError('referral rejected (${res.statusCode}): '
+                '${res.error ?? 'no message'}'),
+            StackTrace.current);
+      }
     }
   }
 
@@ -103,9 +114,18 @@ class AuthProvider extends ChangeNotifier {
   }
 
   // ── Refresh user from API ──────────────────────────────────────────────────
-  Future<void> refreshUser() async {
+  // Returns false when the refresh failed, so callers that showed the user a
+  // balance/level change can tell it didn't actually land instead of quietly
+  // rendering stale data.
+  Future<bool> refreshUser() async {
     final res = await ApiService.getProfile();
-    if (res.success) { _user = res.data; notifyListeners(); }
+    if (res.success) {
+      _user = res.data;
+      notifyListeners();
+      return true;
+    }
+    _setError(res.error ?? 'Could not refresh your profile.');
+    return false;
   }
 
   // ── Check stored token on app start ───────────────────────────────────────
@@ -114,8 +134,18 @@ class AuthProvider extends ChangeNotifier {
     final token = await ApiService.getToken();
     if (token != null) {
       final res = await ApiService.getProfile();
-      if (res.success) _user = res.data;
-      _tryClaimPendingReferral();
+      if (res.success) {
+        _user = res.data;
+      } else {
+        // We have a token but couldn't load the profile. statusCode 0 means we
+        // never reached the server, so the session is probably still fine —
+        // say so rather than silently dumping the user on the login screen as
+        // if they'd been signed out.
+        _error = res.statusCode == 0
+            ? 'Could not reach the server. Check your connection.'
+            : res.error;
+      }
+      await _tryClaimPendingReferral();
     }
     _setLoading(false);
   }

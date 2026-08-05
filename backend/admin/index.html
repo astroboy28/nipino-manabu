@@ -361,7 +361,12 @@ if (token) {
       if (d.success) { showApp(); loadDashboard(); startSessionTimer(); }
       else { localStorage.removeItem('nm_admin_token'); token = null; }
     })
-    .catch(() => { localStorage.removeItem('nm_admin_token'); token = null; });
+    .catch(err => {
+      // The request never reached the API, so the stored token isn't known to
+      // be bad — dropping it here silently signed the admin out on any blip.
+      console.error('Admin session check failed', err);
+      showToast('Could not reach the API — sign in again if this persists.', 'error');
+    });
 }
 
 // ── Session timeout (30 min inactivity) ──────────────────────────────────────

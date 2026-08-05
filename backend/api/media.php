@@ -60,7 +60,13 @@ function handleDelete(PDO $db):void{
     $uStmt=$db->prepare('SELECT storage_key,file_type,question_id FROM media_uploads WHERE id=?');
     $uStmt->execute([$uId]); $upload=$uStmt->fetch();
     if(!$upload){respond(404,false,'Upload not found.'); return;}
-    ObjectStorage::delete($upload['storage_key']);
+    // The DB row goes away regardless (the admin asked for it), but an object
+    // left behind in the bucket becomes untracked — nothing else knows its key
+    // afterwards, so it can only ever be found by hand.
+    if(!ObjectStorage::delete($upload['storage_key'])){
+        Monitor::warn('media_delete','Storage object not deleted; DB row removed anyway',
+            ['storage_key'=>$upload['storage_key'],'upload_id'=>$uId],(int)$claims['sub']);
+    }
     if($upload['question_id']){$col=$upload['file_type']==='image'?'image_url':'audio_url';
         $db->prepare("UPDATE quiz_questions SET {$col}=NULL WHERE id=?")->execute([$upload['question_id']]);}
     $db->prepare('DELETE FROM media_uploads WHERE id=?')->execute([$uId]);
