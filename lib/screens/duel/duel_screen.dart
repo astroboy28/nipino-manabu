@@ -376,11 +376,13 @@ class _DuelLobbyScreenState extends State<DuelLobbyScreen> {
                         // This used to just pop the screen — the label promises
                         // a refund, but SocialApiService.forfeitDuel() (which
                         // exists for exactly this) was never actually called.
+                        final navigator = Navigator.of(context);
                         final roomId = _state?.room.id;
                         if (roomId != null) {
                           await SocialApiService.forfeitDuel(roomId);
                         }
-                        if (mounted) Navigator.pop(context);
+                        if (!mounted) return;
+                        navigator.pop();
                       },
                       child: const Text('Leave lobby (coins refunded if not started)'),
                     ),

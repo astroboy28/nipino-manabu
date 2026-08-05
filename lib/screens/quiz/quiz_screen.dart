@@ -135,6 +135,7 @@ class _QuizScreenState extends State<QuizScreen> {
   if (_timedMode) _startTimer();
 }Future<void> _submitResult() async {
     final session = _session!;
+    final auth    = context.read<AuthProvider>();
     final submitRes = await ApiService.submitQuizResult(
       level:            session.questions.first.level,
       category:         session.questions.first.category,
@@ -145,7 +146,7 @@ class _QuizScreenState extends State<QuizScreen> {
       session.coinsEarned = (submitRes.data!['coins_earned'] as num?)?.toInt() ?? 0;
       session.coinsLost   = (submitRes.data!['coins_lost'] as num?)?.toInt() ?? 0;
     }
-    await context.read<AuthProvider>().refreshUser();
+    await auth.refreshUser();
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, '/result', arguments: session);
   }
@@ -202,8 +203,11 @@ class _QuizScreenState extends State<QuizScreen> {
     final tRatio  = _timedMode ? _secondsLeft / _secondsPerQ : 1.0;
     final urgent  = _timedMode && _secondsLeft <= 5;
 
-    return WillPopScope(
-      onWillPop: () async {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
         final leave = await showDialog<bool>(context: context,
           builder: (_) => AlertDialog(
             title: const Text('Leave quiz?'),
@@ -215,7 +219,7 @@ class _QuizScreenState extends State<QuizScreen> {
                   child: const Text('Leave')),
             ],
           ));
-        return leave == true;
+        if (leave == true && mounted) navigator.pop();
       },
       child: Scaffold(
         body: SafeArea(

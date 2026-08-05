@@ -127,7 +127,7 @@ class _CreateChallengeScreenState extends State<CreateChallengeScreen> {
         initialDate: initial,
         firstDate: DateTime.now(),
         lastDate: DateTime.now().add(const Duration(days: 365)));
-    if (d == null) return;
+    if (d == null || !mounted) return;
     final t = await showTimePicker(context: context,
         initialTime: TimeOfDay.fromDateTime(initial));
     if (t == null) return;

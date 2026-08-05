@@ -153,17 +153,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    final res = await ApiService.requestAccountDeletion(pwCtrl.text);
+    if (confirmed != true || !context.mounted) { pwCtrl.dispose(); return; }
+    final auth      = context.read<AuthProvider>();
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final password = pwCtrl.text;
+    pwCtrl.dispose();
+    final res = await ApiService.requestAccountDeletion(password);
     if (!mounted) return;
     if (res.success) {
-      await context.read<AuthProvider>().logout();
-      Navigator.pushReplacementNamed(context, '/login');
-      ScaffoldMessenger.of(context).showSnackBar(
+      await auth.logout();
+      navigator.pushReplacementNamed('/login');
+      messenger.showSnackBar(
         const SnackBar(content: Text('Account deletion scheduled. You have 30 days to cancel.'),
           behavior: SnackBarBehavior.floating));
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
+      messenger.showSnackBar(
         SnackBar(content: Text(res.error ?? 'Failed to delete account.'),
           backgroundColor: const Color(0xFFC0392B),
           behavior: SnackBarBehavior.floating));

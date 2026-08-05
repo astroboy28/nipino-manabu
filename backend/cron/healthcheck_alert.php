@@ -12,15 +12,8 @@ declare(strict_types=1);
 
 if (PHP_SAPI !== 'cli') { http_response_code(403); exit('Forbidden'); }
 
-$envFile = dirname(__DIR__) . '/.env';
-if (file_exists($envFile)) {
-    foreach (file($envFile, FILE_IGNORE_NEW_LINES|FILE_SKIP_EMPTY_LINES) as $line) {
-        if (str_starts_with(trim($line), '#')) continue;
-        [$k, $v] = explode('=', $line, 2) + [1 => ''];
-        $_ENV[trim($k)] = trim($v);
-        putenv(trim($k) . '=' . trim($v));
-    }
-}
+require_once dirname(__DIR__) . '/config/load_env.php';
+load_env();
 require_once dirname(__DIR__) . '/email/Mailer.php';
 
 $log = fn(string $m) => print('[' . date('Y-m-d H:i:s') . '] ' . $m . PHP_EOL);

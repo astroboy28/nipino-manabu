@@ -17,6 +17,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   List<LevelProgress> _progress = [];
+  bool _progressLoadFailed = false;
   bool _loadingProgress = true;
   int  _navIndex = 0;
 
@@ -57,15 +58,66 @@ class _HomeScreenState extends State<HomeScreen> {
   if (index >= progress.length) return false;
   return progress[index - 1].percent >= 0.5;
 }
-  bool _progressLoadFailed = false;
-
   Future<void> _loadProgress() async {
+    if (mounted) setState(() { _loadingProgress = true; });
     final res = await ApiService.getProgress();
-    if (mounted && res.success) {
-      setState(() { _progress = res.data!; _loadingProgress = false; _progressLoadFailed = false; });
-    } else {
-      setState(() { _loadingProgress = false; _progressLoadFailed = true; });
+    if (!mounted) return;
+    setState(() {
+      _loadingProgress    = false;
+      _progressLoadFailed = !res.success;
+      if (res.success) _progress = res.data!;
+    });
+  }
+
+  Widget _buildProgressSection() {
+    if (_loadingProgress) {
+      return const Padding(
+        padding: EdgeInsets.all(24),
+        child: Center(child: CircularProgressIndicator(
+          color: AppColors.red, strokeWidth: 2)),
+      );
     }
+    if (_progress.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(child: Column(children: [
+          Text(
+            _progressLoadFailed
+                ? "Couldn't load your progress."
+                : 'No progress yet — start a quiz!',
+            style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+          if (_progressLoadFailed) ...[
+            const SizedBox(height: 6),
+            TextButton(onPressed: _loadProgress, child: const Text('Retry')),
+          ],
+        ])),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(children: [
+        // A failed refresh leaves the cards below showing the last known
+        // numbers, which is indistinguishable from progress that never
+        // updates unless we say so.
+        if (_progressLoadFailed)
+          Row(children: [
+            const Expanded(child: Text('Showing your last saved progress — refresh failed.',
+              style: TextStyle(color: AppColors.muted, fontSize: 11))),
+            TextButton(onPressed: _loadProgress, child: const Text('Retry')),
+          ]),
+        ..._progress.asMap().entries.map((e) =>
+            LevelProgressCard(
+              progress: e.value,
+              onTap: _isLevelUnlocked(_progress, e.key) ? () => Navigator.pushNamed(
+                context, '/lessons',
+                arguments: e.value.level,
+              ) : () => ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('🔒 Complete the previous level first!'),
+                behavior: SnackBarBehavior.floating)),
+            )
+        ),
+      ]),
+    );
   }
 
   static const _categories = [
@@ -108,43 +160,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     // Levels
                     const SectionHeader(tag: 'JLPT LEVELS'),
-                    _loadingProgress
-                        ? const Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Center(child: CircularProgressIndicator(
-                              color: AppColors.red, strokeWidth: 2)),
-                          )
-                        : _progress.isEmpty
-                            ? Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Center(child: Column(children: [
-                                  Text(
-                                    _progressLoadFailed
-                                        ? "Couldn't load your progress."
-                                        : 'No progress yet — start a quiz!',
-                                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-                                  if (_progressLoadFailed) ...[
-                                    const SizedBox(height: 6),
-                                    TextButton(onPressed: _loadProgress, child: const Text('Retry')),
-                                  ],
-                                ])),
-                              )
-                            : Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                child: Column(
-                                  children: _progress.asMap().entries.map((e) =>
-                                      LevelProgressCard(
-                                        progress: e.value,
-                                        onTap: _isLevelUnlocked(_progress, e.key) ? () => Navigator.pushNamed(
-                                          context, '/lessons',
-                                          arguments: e.value.level,
-                                        ) : () => ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('🔒 Complete the previous level first!'),
-                                          behavior: SnackBarBehavior.floating)),
-                                      )
-                                  ).toList(),
-                                ),
-                              ),
+                    _buildProgressSection(),
 
                     // Quick practice
                     const SectionHeader(tag: 'QUICK PRACTICE'),
