@@ -24,10 +24,12 @@ class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
   }
 
   Future<void> _checkVerified() async {
-    await context.read<AuthProvider>().refreshUser();
-    final user = context.read<AuthProvider>().user;
-    if (user != null && mounted) {
-      Navigator.pushReplacementNamed(context, '/home');
+    final auth = context.read<AuthProvider>();
+    final navigator = Navigator.of(context);
+    await auth.refreshUser();
+    if (!mounted) return;
+    if (auth.user != null) {
+      navigator.pushReplacementNamed('/home');
     }
   }
 
@@ -120,8 +122,10 @@ class _EmailVerifyScreenState extends State<EmailVerifyScreen> {
               // Sign out option
               Center(child: TextButton(
                 onPressed: () async {
+                  final navigator = Navigator.of(context);
                   await context.read<AuthProvider>().logout();
-                  if (mounted) Navigator.pushReplacementNamed(context, '/login');
+                  if (!mounted) return;
+                  navigator.pushReplacementNamed('/login');
                 },
                 child: const Text('Sign out',
                   style: TextStyle(color:AppColors.muted, fontSize:13)),

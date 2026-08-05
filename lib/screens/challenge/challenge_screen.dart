@@ -633,8 +633,8 @@ class _ChallengeQuizScreenState extends State<ChallengeQuizScreen> {
     final timeRatio = _secondsLeft / widget.event.secondsPerQ;
     final isUrgent  = _secondsLeft <= 5;
 
-    return WillPopScope(
-      onWillPop: () async => false, // prevent back during quiz
+    return PopScope(
+      canPop: false, // prevent back during quiz
       child: Scaffold(
         body: SafeArea(
           child: Column(children: [

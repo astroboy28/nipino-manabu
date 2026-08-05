@@ -397,6 +397,9 @@ function derEcdsaSignatureToRaw(string $der, int $len): ?string {
         $val = substr($der, $offset, $intLen);
         $offset += $intLen;
         if (strlen($val) > 0 && $val[0] === "\x00") $val = substr($val, 1);
+        // str_pad() never truncates, so an over-long component would silently
+        // produce a >64-byte signature and an opaque 401 from Apple.
+        if (strlen($val) > $len) return null;
         $parts[] = str_pad($val, $len, "\x00", STR_PAD_LEFT);
     }
     return $parts[0] . $parts[1];
@@ -434,12 +437,16 @@ function verifyGoogleReceipt(string $purchaseToken, string $productId, bool $isS
         CURLOPT_SSL_VERIFYPEER => true,
         CURLOPT_TIMEOUT        => 10,
     ]);
-    $res = curl_exec($ch);
-    $err = curl_error($ch);
+    $res  = curl_exec($ch);
+    $err  = curl_error($ch);
+    $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
 
-    if ($err || !$res) {
-        error_log("Google Play purchase verification curl error: $err");
+    // A 401 (service-account grant expired) or 404 returns a perfectly valid
+    // JSON error body, which would otherwise decode cleanly and be reported
+    // as a lapsed subscription rather than as a failed check.
+    if ($err || !$res || $code !== 200) {
+        error_log("Google Play purchase verification failed (HTTP $code): " . ($err ?: $res));
         return ['valid' => false, 'expires_at' => null];
     }
     $data = json_decode($res, true);

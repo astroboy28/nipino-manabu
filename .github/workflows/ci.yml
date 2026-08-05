@@ -32,3 +32,7 @@ jobs:
         run: |
           set -e
           find backend -name '*.php' -print0 | xargs -0 -n1 -P4 php -l
+      # No DB or network — the integration suite in backend/tests/ stays a
+      # manual, staging-only run.
+      - name: Backend unit tests
+        run: php backend/tests/unit_test.php
